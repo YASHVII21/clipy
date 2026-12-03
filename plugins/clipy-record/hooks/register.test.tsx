@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 import { ON_SCREEN_IS_EVIDENCE } from './cloud'
 import { clock as format, splitCommand } from './register'
 import { confirmationCode } from './signin'
-import { nameFromFind, nameFromInfo, pickDisplay } from './display'
+import { hostDisplay, nameFromFind, nameFromInfo, pickDisplay } from './display'
 
 const BAND = {
   plugin: 'clipy-record',
@@ -1143,6 +1143,28 @@ test('lsappinfo output gives the host app name', () => {
   expect(nameFromFind('ASN:0x0-0x392d92a-"Claude":\n')).toBe('Claude')
   expect(nameFromFind('')).toBeNull()
   expect(nameFromInfo('"iTerm2" ASN:0x0-0x16e16e0: (in front)\n    bundleID=[ NULL ]')).toBe('iTerm2')
+})
+
+test('`lsappinfo info -only name` gives the front app name, not its key', () => {
+  // What macOS prints for `lsappinfo info -only name <ASN>`: the key, then the value.
+  expect(nameFromInfo('"LSDisplayName"="Terminal"\n')).toBe('Terminal')
+  expect(nameFromInfo('"LSDisplayName"="Claude"')).toBe('Claude')
+  // An ASN with no name, or nothing printed at all.
+  expect(nameFromInfo('"LSDisplayName"=[ NULL ]\n')).toBeNull()
+  expect(nameFromInfo('')).toBeNull()
+})
+
+test('with no bundle id, the screen of the front app is the one recorded', async () => {
+  const $ = {
+    session: { info: async () => ({ platform: 'macos' }) },
+    env: { get: async () => undefined },
+  } as unknown as Parameters<typeof hostDisplay>[0]
+  const run = async (argv: string[]) => {
+    const stdout = argv[1] === 'front' ? 'ASN:0x0-0x392d92a:\n' : argv[1] === 'info' ? '"LSDisplayName"="Claude"\n' : ''
+    return { exitCode: 0, stdout, stderr: '' }
+  }
+  const sources = async () => ({ exitCode: 0, stdout: JSON.stringify(SCREENS), stderr: '' })
+  expect(await hostDisplay($, run, sources)).toBe('1')
 })
 
 test('Record passes the display of the app running Claude Code', async ($, on) => {
